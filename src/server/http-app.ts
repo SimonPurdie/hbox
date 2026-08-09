@@ -52,6 +52,7 @@ export function createHttpServer(
   staticDirectory: string,
   error: (message: string) => void = console.error,
   restart?: () => void,
+  shutdown?: () => void,
   instanceId: string = `${process.pid}`,
   sessions?: SessionManager,
   preferences?: PreferencesStore,
@@ -139,6 +140,20 @@ export function createHttpServer(
             Connection: "close",
           });
           response.end(body, () => setImmediate(restart));
+          return;
+        }
+
+        if (url.pathname === "/api/shutdown") {
+          if (!shutdown) {
+            sendJson(response, 501, { error: "shutdown_unavailable" });
+            return;
+          }
+          response.writeHead(202, {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            Connection: "close",
+          });
+          response.end("{}", () => setImmediate(shutdown));
           return;
         }
 

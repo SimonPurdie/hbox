@@ -82,6 +82,12 @@ try {
           restarting = false;
         });
     },
+    () => {
+      server.close(() => {
+        sessions.close();
+        process.exit(0);
+      });
+    },
     INSTANCE_ID,
     sessions,
     preferences,

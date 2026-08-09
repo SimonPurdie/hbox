@@ -112,6 +112,10 @@ export class ApiClient {
     );
   }
 
+  async shutdown(): Promise<void> {
+    await requireOk("/api/shutdown", "Shutdown", { method: "POST" });
+  }
+
   async status(): Promise<InstanceStatus> {
     return await getJson("/api/status", "Status", {
       cache: "no-store",

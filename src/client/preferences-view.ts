@@ -7,6 +7,8 @@ export class PreferencesView {
   readonly menu = requiredElement<HTMLElement>("config-menu");
   private readonly restartButton =
     requiredElement<HTMLButtonElement>("restart-server");
+  private readonly shutdownButton =
+    requiredElement<HTMLButtonElement>("shutdown-server");
   private readonly colorInput =
     requiredElement<HTMLInputElement>("interface-color");
 
@@ -23,6 +25,10 @@ export class PreferencesView {
     this.restartButton.addEventListener(
       "click",
       () => void this.restartServer(),
+    );
+    this.shutdownButton.addEventListener(
+      "click",
+      () => void this.shutdownServer(),
     );
     this.colorInput.addEventListener("input", () => {
       if (isColor(this.colorInput.value)) {
@@ -90,6 +96,17 @@ export class PreferencesView {
     } catch (error) {
       console.error(error);
       this.restartButton.disabled = false;
+    }
+  }
+
+  private async shutdownServer(): Promise<void> {
+    this.shutdownButton.disabled = true;
+    try {
+      await this.api.shutdown();
+      document.body.textContent = "HBOX has been shut down.";
+    } catch (error) {
+      console.error(error);
+      this.shutdownButton.disabled = false;
     }
   }
 
