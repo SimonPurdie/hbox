@@ -62,6 +62,10 @@ pwsh -NoLogo -NoProfile -File <skill-folder>\scripts\integrate-project.ps1
 integration without local registration. A successful default invocation
 registers the Entry after verification.
 
+## Developing HBOX Native Applications
+
+A native HBOX application is a local web application whose launch and lifecycle are integrated with HBOX. This does not necessarily apply to any project or folder added to HBOX. When developing an HBOX native app, you should use STANDARD_FEATURES.md as a reference to the standard features that a native app should include.
+
 ## WSL invocation
 
 HBOX listens on Windows loopback. Run the PowerShell helper with Windows
