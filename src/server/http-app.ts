@@ -14,6 +14,7 @@ import {
   EntryUnavailableError,
   InvalidEntryPathError,
   InvalidPinOrderError,
+  LocationConflictError,
   SelectedFolderUnavailableError,
 } from "./entry-service.js";
 import { PickerBusyError } from "./picker.js";
@@ -117,6 +118,7 @@ export function createHttpServer(
 
       if (
         request.method === "POST" ||
+        request.method === "PATCH" ||
         request.method === "PUT" ||
         request.method === "DELETE"
       ) {
@@ -124,6 +126,22 @@ export function createHttpServer(
           sendJson(response, 403, { error: "invalid_origin" });
           return;
         }
+      }
+
+      const location = /^\/api\/entries\/([^/]+)\/location$/.exec(url.pathname);
+      if (location && request.method === "PATCH") {
+        const details = await service.changeLocation(
+          decodeURIComponent(location[1]!),
+          await readEntryPath(request),
+        );
+        sendJson(response, 200, details);
+        return;
+      }
+      if (location && request.method === "POST") {
+        const selection = await service.pickLocation(decodeURIComponent(location[1]!));
+        if (selection) sendJson(response, 200, selection);
+        else response.writeHead(204).end();
+        return;
       }
 
       const ready = /^\/api\/sessions\/([^/]+)\/ready$/.exec(url.pathname);
@@ -323,6 +341,10 @@ export function createHttpServer(
 
       sendJson(response, 404, { error: "not_found" });
     } catch (caught) {
+      if (caught instanceof LocationConflictError) {
+        sendJson(response, 409, { error: "location_conflict", message: caught.message });
+        return;
+      }
       if (caught instanceof EntryUnavailableError) {
         sendJson(response, 409, { error: "entry_unavailable" });
         return;

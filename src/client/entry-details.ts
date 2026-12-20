@@ -14,6 +14,8 @@ export class EntryDetailsView {
     requiredElement<HTMLElement>("entry-details-title");
   private readonly closeButton =
     requiredElement<HTMLButtonElement>("close-entry-details");
+  private readonly changeButton =
+    requiredElement<HTMLButtonElement>("change-location");
   private readonly removeButton =
     requiredElement<HTMLButtonElement>("remove-entry");
   private readonly location =
@@ -35,8 +37,10 @@ export class EntryDetailsView {
   constructor(
     private readonly api: ApiClient,
     private readonly onRemoved: (entryId: string) => void,
+    private readonly onChanged: () => Promise<void>,
   ) {
     this.closeButton.addEventListener("click", () => this.dialog.close());
+    this.changeButton.addEventListener("click", () => void this.changeLocation());
     this.removeButton.addEventListener(
       "click",
       () => void this.removeEntry(),
@@ -48,6 +52,7 @@ export class EntryDetailsView {
     });
     this.dialog.addEventListener("close", () => {
       this.entry = null;
+      this.changeButton.disabled = false;
       this.removeButton.disabled = false;
       const origin = this.origin;
       this.origin = null;
@@ -82,6 +87,7 @@ export class EntryDetailsView {
 
   private populate(entry: EntryDetails): void {
     this.title.textContent = entry.name;
+    this.changeButton.textContent = entry.available ? "Change Location" : "Locate Entry";
     this.location.textContent = entry.location;
     this.environment.textContent =
       entry.environment.kind === "windows"
@@ -124,11 +130,37 @@ export class EntryDetailsView {
     }
   }
 
+  private async changeLocation(): Promise<void> {
+    const entry = this.entry;
+    if (!entry) return;
+    this.changeButton.disabled = this.removeButton.disabled = true;
+    try {
+      const selected = await this.api.pickLocation(entry.id);
+      if (!selected || this.entry !== entry) return;
+      if (selected.name !== entry.name && !window.confirm(
+        `The selected folder is named “${selected.name}”.\n${selected.path}\n\nUse it for “${entry.name}”?`,
+      )) return;
+      const updated = await this.api.changeLocation(entry.id, selected.path);
+      if (this.entry === entry) {
+        this.entry = updated;
+        this.populate(updated);
+      }
+      await this.onChanged();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (this.entry?.id === entry.id) {
+        this.changeButton.disabled = this.removeButton.disabled = false;
+      }
+    }
+  }
+
   private async removeEntry(): Promise<void> {
     if (!this.entry) {
       return;
     }
     const entryId = this.entry.id;
+    this.changeButton.disabled = true;
     this.removeButton.disabled = true;
     try {
       await this.api.removeEntry(entryId);
@@ -137,6 +169,7 @@ export class EntryDetailsView {
       this.desktop.focus();
     } catch (error) {
       console.error(error);
+      this.changeButton.disabled = false;
       this.removeButton.disabled = false;
     }
   }

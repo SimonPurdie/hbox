@@ -57,6 +57,28 @@ export class ApiClient {
     );
   }
 
+  async pickLocation(entryId: string): Promise<{ path: string; name: string } | null> {
+    const response = await fetch(
+      `/api/entries/${encodeURIComponent(entryId)}/location`,
+      { method: "POST" },
+    );
+    if (!response.ok) throw requestError("Folder selection", response);
+    return response.status === 204 ? null : await response.json();
+  }
+
+  async changeLocation(entryId: string, path: string): Promise<EntryDetails> {
+    const response = await fetch(
+      `/api/entries/${encodeURIComponent(entryId)}/location`,
+      jsonRequest("PATCH", { path }),
+    );
+    if (response.status === 409) {
+      const { message } = await response.json();
+      throw new Error(message ?? "The selected folder is unavailable.");
+    }
+    if (!response.ok) throw requestError("Location change", response);
+    return await response.json();
+  }
+
   async removeEntry(entryId: string): Promise<void> {
     await requireOk(
       `/api/entries/${encodeURIComponent(entryId)}`,

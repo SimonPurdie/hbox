@@ -499,20 +499,36 @@ button.toolbar-icon:disabled {
 
 .entry-details-footer {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
   padding: 16px 22px 18px;
   border-top: 1px solid color-mix(in srgb, var(--interface-foreground) 12%, transparent);
 }
 
+#change-location {
+  color: var(--interface-foreground);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: transparent;
+}
+
+#change-location:not(:disabled):hover {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+#change-location,
 .remove-entry {
   min-height: 36px;
   padding: 7px 13px;
-  border: 1px solid rgb(175 39 48 / 28%);
   border-radius: 8px;
-  color: #ad2731;
-  background: rgb(198 47 58 / 7%);
   font-size: 13px;
   font-weight: 620;
+}
+
+.remove-entry {
+  border: 1px solid rgb(175 39 48 / 28%);
+  color: #ad2731;
+  background: rgb(198 47 58 / 7%);
 }
 
 .remove-entry:not(:disabled):hover,
@@ -522,6 +538,7 @@ button.toolbar-icon:disabled {
   outline: none;
 }
 
+#change-location:disabled,
 .remove-entry:disabled {
   opacity: 0.5;
 }

@@ -12,9 +12,11 @@ const sessions = new SessionsView(api, () => {
   entries.closeContextMenu();
   preferences.close();
 });
-const details = new EntryDetailsView(api, (entryId) => {
-  entries.removeFromState(entryId);
-});
+const details = new EntryDetailsView(
+  api,
+  (entryId) => entries.removeFromState(entryId),
+  () => entries.load(),
+);
 preferences = new PreferencesView(api, () => {
   entries.closeContextMenu();
 });

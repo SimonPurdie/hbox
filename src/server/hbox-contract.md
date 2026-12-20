@@ -286,3 +286,13 @@ declarations remain available when another declaration is rejected.
 
 The helper registers the project only after verification succeeds. Use
 `-VerifyOnly` to inspect without registration.
+
+To reconnect a moved Entry, stop or forget its Sessions and use Change
+Location (Locate Entry when unavailable) in Entry Details. This updates the
+registration only. The Entry ID and pin position stay the same.
+
+With the HBOX Origin header, PATCH /api/entries/{id}/location accepts JSON
+such as `{"path":"F:\\Projects\\Example"}` and returns updated Entry details.
+An unavailable folder, another Entry at that location, or a busy Entry
+returns 409. POST to the same endpoint opens the picker without applying
+changes and returns the selected path and name, or 204 on cancellation.

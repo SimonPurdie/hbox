@@ -112,7 +112,7 @@ public static class HboxPickerActivator
 '@
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = 'Choose a folder to add to HBOX'
+$dialog.Description = 'Choose the folder for this HBOX Entry'
 $dialog.ShowNewFolderButton = $false
 $activationTimer = New-Object System.Windows.Forms.Timer
 $activationTimer.Interval = 50

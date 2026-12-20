@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  EntryService,
   EntryUnavailableError,
   InvalidPinOrderError,
 } from "../dist/server/entry-service.js";
 import { createHttpServer } from "../dist/server/http-app.js";
 import { NativeLaunchBroker } from "../dist/server/native-launch.js";
+import { Registry } from "../dist/server/registry.js";
 import { PreferencesStore } from "../dist/server/preferences.js";
 
 test("serves Entries and protects mutation endpoints by origin", async (t) => {
@@ -48,6 +50,62 @@ test("serves Entries and protects mutation endpoints by origin", async (t) => {
   });
   assert.equal(accepted.status, 202);
   assert.deepEqual(calls, [{ id: "abc", action: "folder" }]);
+});
+
+test("relocates a missing Entry in place and protects the old registration on conflicts", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "hbox-move-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const original = path.join(root, "original");
+  const target = path.join(root, "new folder");
+  const taken = path.join(root, "taken");
+  await mkdir(original);
+  await mkdir(taken);
+  let selected = null;
+  const sessions = [];
+  const service = new EntryService(
+    new Registry(path.join(root, "registry")),
+    { pick: async () => selected },
+    {},
+    () => {},
+    { listSessions: async () => sessions },
+  );
+  const { entry } = await service.registerLocation(original);
+  const other = await service.registerLocation(taken);
+  await service.pinEntry(entry.id);
+  await service.pinEntry(other.entry.id);
+  const before = await service.getEntryDetails(entry.id);
+  await rename(original, target);
+  await mkdir(path.join(target, ".hbox"));
+  await writeFile(path.join(target, ".hbox", "entry.json"), '{"name":"Moved"}');
+  const server = createHttpServer(service, root, () => {});
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const url = `${origin}/api/entries/${entry.id}/location`;
+  const pick = () => fetch(url, { method: "POST", headers: { origin } });
+  const patch = (path) => fetch(url, {
+    method: "PATCH", headers: { origin }, body: JSON.stringify({ path }),
+  });
+  assert.equal((await fetch(url, { method: "PATCH" })).status, 403);
+  assert.equal((await pick()).status, 204);
+  selected = target;
+  assert.deepEqual(await (await pick()).json(), { path: target, name: "Moved" });
+  assert.equal((await patch("relative")).status, 400);
+  assert.equal((await patch(original)).status, 409);
+  assert.equal((await patch(taken)).status, 409);
+  sessions.push({ entryId: entry.id });
+  assert.equal((await patch(target)).status, 409);
+  sessions.pop();
+  assert.equal((await service.getEntryDetails(entry.id)).location, original);
+  const response = await patch(target);
+  assert.equal(response.status, 200);
+  const moved = await response.json();
+  assert.equal(moved.id, entry.id);
+  assert.equal(moved.pinnedPosition, before.pinnedPosition);
+  assert.equal(moved.name, "Moved");
+  assert.equal(moved.location, target);
+  assert.equal(moved.available, true);
+  assert.equal((await service.listEntries()).length, 2);
 });
 
 test("serves the current HBOX integration contract", async (t) => {

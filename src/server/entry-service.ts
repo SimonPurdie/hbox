@@ -51,6 +51,8 @@ export class EntryUnavailableError extends Error {
   }
 }
 
+export class LocationConflictError extends Error {}
+
 export class InvalidEntryPathError extends Error {}
 
 export class SelectedFolderUnavailableError extends Error {
@@ -81,6 +83,8 @@ export interface EntryServiceOptions {
 }
 
 export class EntryService {
+  private readonly relocating = new Set<string>();
+  private readonly pendingActions = new Map<string, number>();
   private readonly refreshConcurrency: number;
 
   constructor(
@@ -88,7 +92,7 @@ export class EntryService {
     private readonly picker: FolderPicker,
     private readonly launcher: ActionLauncher,
     private readonly warn: (message: string) => void = console.warn,
-    private readonly sessionManager?: Pick<SessionManager, "startSession">,
+    private readonly sessionManager?: Pick<SessionManager, "startSession" | "listSessions">,
     options: EntryServiceOptions = {},
   ) {
     this.refreshConcurrency = options.refreshConcurrency ?? 8;
@@ -149,6 +153,51 @@ export class EntryService {
       return null;
     }
     return await this.registerLocation(selectedPath);
+  }
+
+  async pickLocation(entryId: string) {
+    requireEntry(await this.registry.read(), entryId);
+    const path = await this.picker.pick();
+    if (path === null) return null;
+    const location = parseEntryLocation(path);
+    const metadata = await readEntryMetadata(location, this.warn);
+    return { path, name: metadata.presentation.name };
+  }
+
+  async changeLocation(entryId: string, path: string): Promise<EntryDetails> {
+    const location = parseEntryLocation(path);
+    if (this.relocating.has(entryId) || this.pendingActions.has(entryId)) {
+      throw new LocationConflictError("Entry is busy. Try again shortly.");
+    }
+    this.relocating.add(entryId);
+    try {
+      requireEntry(await this.registry.read(), entryId);
+      if (!(await isFolderAvailable(location))) {
+        throw new SelectedFolderUnavailableError();
+      }
+      const sessions = await this.sessionManager?.listSessions();
+      if (sessions?.some((session) => session.entryId === entryId)) {
+        throw new LocationConflictError("Stop or forget this Entry’s sessions before changing location.");
+      }
+      const metadata = await readEntryMetadata(location, this.warn);
+      await this.registry.update((data) => {
+        const entry = requireEntry(data, entryId);
+        const owner = findByLocation(data, location);
+        if (owner && owner.id !== entryId) {
+          throw new LocationConflictError("Another Entry already uses that folder.");
+        }
+        entry.location = location;
+        entry.lastKnown = {
+          ...metadata.presentation,
+          hasCustomIcon: false,
+        };
+      });
+      // Icon fingerprints contain size and mtime but no source path.
+      await this.registry.removeCachedIcon(entryId);
+      return await this.getEntryDetails(entryId);
+    } finally {
+      this.relocating.delete(entryId);
+    }
   }
 
   async inspectLocation(selectedPath: string): Promise<IntegrationInspection> {
@@ -228,6 +277,20 @@ export class EntryService {
   }
 
   async performAction(entryId: string, action: ActionName): Promise<void> {
+    if (this.relocating.has(entryId)) {
+      throw new LocationConflictError("Entry location is changing.");
+    }
+    this.pendingActions.set(entryId, (this.pendingActions.get(entryId) ?? 0) + 1);
+    try {
+      await this.launchAction(entryId, action);
+    } finally {
+      const remaining = this.pendingActions.get(entryId)! - 1;
+      if (remaining) this.pendingActions.set(entryId, remaining);
+      else this.pendingActions.delete(entryId);
+    }
+  }
+
+  private async launchAction(entryId: string, action: ActionName): Promise<void> {
     const data = await this.registry.read();
     const entry = data.entries.find((candidate) => candidate.id === entryId);
     if (!entry) {
