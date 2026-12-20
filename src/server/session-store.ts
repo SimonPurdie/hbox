@@ -8,6 +8,7 @@ import type {
 } from "./types.js";
 import {
   isCommand,
+  isNativeDefinition,
   isEntryLocation,
   isRecord,
   isUuid,
@@ -19,6 +20,7 @@ export interface StoredSession {
   id: string;
   entryId: string;
   entryName: string;
+  attachedInstance?: string;
   definitionId: string;
   definition: ProcessSessionDefinition;
   location: EntryLocation;
@@ -112,6 +114,8 @@ function isStoredSession(value: unknown): value is StoredSession {
     typeof value.entryName === "string" &&
     typeof value.definitionId === "string" &&
     isProcessSessionDefinition(value.definition) &&
+    (value.attachedInstance === undefined ||
+      (isUuid(value.attachedInstance) && !!value.definition.appId)) &&
     isEntryLocation(value.location) &&
     isSessionStatus(value.status) &&
     isDateString(value.startedAt) &&
@@ -138,6 +142,8 @@ function isProcessSessionDefinition(
     ) &&
     isNullableCommand(value.stopCommand) &&
     isNullableString(value.readyUrl) &&
+    (value.appId === undefined ||
+      isNativeDefinition(value.appId, value.readyUrl, value.singleInstance === true)) &&
     isNullableString(value.openUrl) &&
     typeof value.singleInstance === "boolean"
   );

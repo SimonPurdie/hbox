@@ -32,6 +32,8 @@ test(
         '  ["-e", "setInterval(() => {}, 1000)"],',
         '  { stdio: "ignore" });',
         "fs.writeFileSync(childPid, String(child.pid));",
+        'const { HBOX_INSTANCE_ID: id, HBOX_READY_URL: url, HBOX_READY_TOKEN: token } = process.env;',
+        'if (url?.endsWith("/" + id + "/ready") && token) console.log("notification", id);',
         'process.stdout.write(`ready ${process.cwd()}\\\\n`);',
         'process.stderr.write("warning\\\\n");',
         "const timer = setInterval(() => {",
@@ -76,6 +78,7 @@ test(
       "utf8",
     );
     assert.match(output, /ready/);
+    assert.ok(output.includes("notification " + session.id));
     assert.ok(
       output.toLocaleLowerCase().includes(root.toLocaleLowerCase()),
     );

@@ -1,3 +1,4 @@
+import { contactApp, notificationToken } from "./native-app.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { mapConcurrent } from "./concurrency.js";
@@ -92,6 +93,15 @@ export class SessionManager {
       .sort((left, right) => right.startedAt.localeCompare(left.startedAt));
   }
 
+  async notifyReady(id: string, authorization?: string): Promise<boolean> {
+    if (authorization !== "Bearer " + notificationToken(id)) return false;
+    const session = this.sessions.find(item => item.id === id);
+    if (session?.status === "starting" && !session.attachedInstance) {
+      await this.reconcileSession(id);
+    }
+    return true;
+  }
+
   async startSession(
     entry: StoredEntry,
     definition: ProcessSessionDefinition,
@@ -142,7 +152,7 @@ export class SessionManager {
             existing.status === "degraded"
           ) {
             if (existing.definition.openUrl) {
-              await this.launcher.openUrl(existing.definition.openUrl);
+              await this.openExisting(existing, existing.definition.openUrl);
             }
             return toClientSession(existing);
           }
@@ -174,8 +184,38 @@ export class SessionManager {
           "This Session cannot be opened.",
         );
       }
-      await this.launcher.openUrl(session.definition.openUrl);
+      await this.openExisting(session, session.definition.openUrl);
     });
+  }
+
+  private async nativeReady(session: StoredSession): Promise<boolean> {
+    const result = await contactApp(session, "inspect");
+    return result.kind === "found" && result.ready &&
+      result.instance === (session.attachedInstance ?? session.id);
+  }
+
+  private async openExisting(session: StoredSession, url: string): Promise<void> {
+    if (session.definition.appId && !(await this.nativeReady(session))) {
+      throw new SessionActionUnavailableError("The expected application is not ready.");
+    }
+    await this.launcher.openUrl(url);
+  }
+
+  private async stopAttached(session: StoredSession, restart: boolean): Promise<void> {
+    const result = await contactApp(session, "inspect");
+    if (result.kind !== "found" || result.instance !== session.attachedInstance ||
+        (await contactApp(session, "stop")).kind !== "accepted") {
+      session.status = "disconnected";
+      session.message = "Could not confirm shutdown of the attached application.";
+      session.openPending = false;
+      await this.persist();
+      throw new SessionActionUnavailableError(session.message);
+    }
+    session.status = "stopping";
+    session.stopRequestedAt = this.now().toISOString();
+    session.restartPending = restart;
+    session.message = null;
+    await this.persist();
   }
 
   async stopSession(sessionId: string): Promise<void> {
@@ -191,6 +231,7 @@ export class SessionManager {
         );
       }
 
+      if (session.attachedInstance) return this.stopAttached(session, false);
       const inspection = await this.runtime.inspect(session);
       if (inspection.kind !== "alive") {
         await this.applyInspection(session, inspection);
@@ -246,6 +287,7 @@ export class SessionManager {
         );
       }
 
+      if (session.attachedInstance) return this.stopAttached(session, true);
       const inspection = await this.runtime.inspect(session);
       if (
         inspection.kind !== "alive" ||
@@ -380,6 +422,16 @@ export class SessionManager {
   private async inspectSnapshot(
     snapshot: StoredSession,
   ): Promise<{ runtime: RuntimeInspection; ready?: boolean }> {
+    if (snapshot.attachedInstance) {
+      const result = await contactApp(snapshot, "inspect");
+      if (result.kind === "absent") {
+        return { runtime: { kind: "exited", exitCode: 0 } };
+      }
+      if (result.kind === "found" && result.instance === snapshot.attachedInstance) {
+        return { runtime: { kind: "attached" }, ready: result.ready };
+      }
+      return { runtime: { kind: "disconnected", reason: "Cannot verify the attached application instance." } };
+    }
     const runtime = await this.runtime.inspect(snapshot);
     if (
       runtime.kind !== "alive" ||
@@ -387,6 +439,9 @@ export class SessionManager {
       !snapshot.definition.readyUrl
     ) {
       return { runtime };
+    }
+    if (snapshot.definition.appId) {
+      return { runtime, ready: await this.nativeReady(snapshot) };
     }
     return {
       runtime,
@@ -444,6 +499,13 @@ export class SessionManager {
       if (
         ageMs(session.stopRequestedAt, this.now()) >= GRACEFUL_STOP_MS
       ) {
+        if (session.attachedInstance) {
+          session.status = "running";
+          session.stopRequestedAt = null;
+          session.restartPending = false;
+          session.message = "The attached application did not stop. Try again.";
+          return;
+        }
         const forced = await this.runtime.stop(session, true);
         session.message = forced
           ? "Graceful shutdown timed out. HBOX requested a forced stop."
@@ -457,7 +519,9 @@ export class SessionManager {
     }
 
     const ready = session.definition.readyUrl
-      ? readyResult ?? await this.probeUrl(session.definition.readyUrl)
+      ? readyResult ?? (session.definition.appId
+          ? await this.nativeReady(session)
+          : await this.probeUrl(session.definition.readyUrl))
       : true;
     if (ready) {
       session.status = "running";
@@ -496,7 +560,7 @@ export class SessionManager {
     this.sessions = this.sessions.filter(
       (candidate) => candidate.id !== session.id,
     );
-    await this.runtime.cleanup(session);
+    if (!session.attachedInstance) await this.runtime.cleanup(session);
     if (session.restartPending) {
       const replacement = this.addSession(
         session.entryId,
@@ -537,6 +601,24 @@ export class SessionManager {
 
   private async startRuntime(session: StoredSession): Promise<void> {
     try {
+      if (session.definition.appId) {
+        const result = await contactApp(session, "discover");
+        if (result.kind === "conflict" || result.kind === "unknown") {
+          session.status = "failed";
+          session.openPending = false;
+          session.message = result.kind === "conflict"
+            ? "Another application is responding at the configured readiness URL."
+            : "Could not identify the application at the configured readiness URL.";
+          await this.persist();
+          return;
+        }
+        if (result.kind === "found") {
+          session.attachedInstance = result.instance;
+          await this.applyInspection(session, { kind: "attached" }, result.ready);
+          await this.persist();
+          return;
+        }
+      }
       await this.runtime.start(session);
     } catch (error) {
       session.status = "failed";
@@ -639,6 +721,7 @@ function toClientSession(session: StoredSession): ClientSession {
     message: session.message,
     canOpen:
       Boolean(session.definition.openUrl) &&
+      (!session.definition.appId || session.status === "running") &&
       (session.status === "running" || session.status === "degraded"),
     canStop:
       session.status === "starting" ||

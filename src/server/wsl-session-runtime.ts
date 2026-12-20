@@ -1,3 +1,4 @@
+import { launchEnvironment } from "./native-app.js";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -19,7 +20,7 @@ export class WslSessionRuntime implements SessionRuntime {
     if (session.location.kind !== "wsl") {
       throw new Error("The WSL runtime received a Windows Session.");
     }
-    await launchHiddenWindowsProcess("wsl.exe", [
+    await launchHiddenWindowsProcess(session.id, "wsl.exe", [
       "--distribution",
       session.location.distribution,
       "--cd",
@@ -156,6 +157,7 @@ async function readWslScript(name: string): Promise<string> {
 }
 
 async function launchHiddenWindowsProcess(
+  id: string,
   command: string,
   args: string[],
 ): Promise<void> {
@@ -178,6 +180,7 @@ async function launchHiddenWindowsProcess(
       ["//B", "//NoLogo", SESSION_LAUNCHER_PATH, encodedCommandLine],
       {
         stdio: "ignore",
+        env: launchEnvironment(id, true),
         windowsHide: true,
       },
     );

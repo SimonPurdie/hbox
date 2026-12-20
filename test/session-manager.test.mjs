@@ -1,5 +1,12 @@
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createHttpServer } from "../dist/server/http-app.js";
+import { launchEnvironment } from "../dist/server/native-app.js";
+
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { readEntryMetadata } from "../dist/server/metadata.js";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -485,4 +492,148 @@ test("migrates version 1 WSL Session records", async (t) => {
   const [migrated] = await new SessionStore(root).load();
   assert.equal(migrated.definition.stopCommand, null);
   assert.equal(migrated.location.kind, "wsl");
+});
+async function listen(t, server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  return "http://127.0.0.1:" + server.address().port;
+}
+
+async function nativeFixture(t, options = {}) {
+  const root = await mkdtemp(path.join(os.tmpdir(), "hbox-native-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const runtime = new FakeRuntime();
+  const opened = [];
+  const makeManager = () => new SessionManager(new SessionStore(root), runtime,
+    { openUrl: async url => opened.push(url) }, { pollIntervalMs: 0, ...options });
+  const manager = makeManager();
+  await manager.initialize();
+  const app = { id: "example", instance: randomUUID(), posts: [], ready: true };
+  const server = createServer((req, res) => {
+    if (req.method === "POST") {
+      app.posts.push(req.headers["hbox-instance-id"]);
+      if (req.headers["hbox-action"] !== "stop" ||
+          req.headers["hbox-app-id"] !== app.id ||
+          req.headers["hbox-instance-id"] !== app.instance) {
+        res.writeHead(409).end();
+        return;
+      }
+      res.writeHead(202).end();
+      if (!app.ignoreStop) server.close();
+      return;
+    }
+    res.writeHead(app.ready ? 200 : 503, {
+      "HBOX-App-Id": app.id, "HBOX-Instance-Id": app.instance,
+    }).end();
+  });
+  const readyUrl = await listen(t, server);
+  const native = { ...definition, appId: app.id, readyUrl, openUrl: readyUrl };
+  return { app, server, manager, makeManager, runtime, native, opened };
+}
+
+test("attaches, recovers after HBOX restart and stops only the identified app", async t => {
+  const { app, manager, makeManager, runtime, native, opened } = await nativeFixture(t);
+  const session = await manager.startSession(entry, native);
+  assert.equal(session.status, "running");
+  assert.deepEqual(opened, [native.openUrl]);
+  manager.close();
+  const restored = makeManager();
+  await restored.initialize();
+  assert.equal((await restored.listSessions())[0].canStop, true);
+  await restored.stopSession(session.id);
+  await restored.reconcileNow();
+  assert.deepEqual(app.posts, [app.instance]);
+  assert.deepEqual(await restored.listSessions(), []);
+  assert.deepEqual([runtime.starts, runtime.stops, runtime.cleanups], [[], [], []]);
+});
+
+test("an attached restart waits for shutdown before launching a fresh session", async t => {
+  const { manager, native, runtime } = await nativeFixture(t);
+  const session = await manager.startSession(entry, native);
+  await manager.restartSession(session.id);
+  assert.equal(runtime.starts.length, 0);
+  await manager.reconcileNow();
+  assert.equal(runtime.starts.length, 1);
+  assert.notEqual(runtime.starts[0], session.id);
+});
+
+test("Stop refuses a replacement instance", async t => {
+  const { manager, app, native } = await nativeFixture(t);
+  const session = await manager.startSession(entry, native);
+  app.instance = randomUUID();
+  await assert.rejects(manager.openSession(session.id));
+  await assert.rejects(manager.stopSession(session.id));
+  assert.deepEqual(app.posts, []);
+  assert.equal((await manager.listSessions())[0].canStop, false);
+});
+
+test("a different app returning 200 cannot trigger launch or open", async t => {
+  const { manager, app, native, opened, runtime } = await nativeFixture(t);
+  app.id = "other";
+  assert.equal((await manager.startSession(entry, native)).status, "failed");
+  assert.deepEqual([runtime.starts, opened], [[], []]);
+});
+
+test("callback checks only its launch, verifies readiness and opens once", async t => {
+  const { manager, app, server, native, opened, runtime } = await nativeFixture(t);
+  await new Promise(resolve => server.close(resolve));
+  const session = await manager.startSession(entry, native);
+  runtime.inspections.set(session.id, { kind: "alive", pid: 42 });
+  server.listen(Number(new URL(native.readyUrl).port), "127.0.0.1");
+  await once(server, "listening");
+  const base = await listen(t, createHttpServer({}, ".", undefined, undefined,
+    undefined, "test", manager));
+  const env = launchEnvironment(session.id);
+  const notify = (token = env.HBOX_READY_TOKEN) => fetch(
+    base + new URL(env.HBOX_READY_URL).pathname,
+    { method: "POST", headers: { Origin: base, Authorization: "Bearer " + token } });
+  assert.equal((await notify("wrong")).status, 403);
+  assert.equal((await notify()).status, 202);
+  assert.deepEqual(opened, []);
+  app.instance = env.HBOX_INSTANCE_ID;
+  await Promise.all([notify(), notify()]);
+  assert.deepEqual(opened, [native.openUrl]);
+});
+
+test("the integration parser only accepts single-instance loopback native apps", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "hbox-metadata-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, ".hbox"));
+  const session = { type: "process", label: "Example", command: ["node", "app.js"],
+    appId: "example", readyUrl: "http://127.0.0.1:4321/health" };
+  await writeFile(path.join(root, ".hbox", "entry.json"), JSON.stringify({
+    sessions: {
+      valid: session,
+      multi: { ...session, singleInstance: false },
+      remote: { ...session, readyUrl: "https://example.org/" },
+      missing: { ...session, readyUrl: undefined },
+    },
+  }));
+  const metadata = await readEntryMetadata({ kind: "windows", path: root }, () => {});
+  assert.deepEqual(metadata.sessionDefinitions.map(s => s.appId), ["example"]);
+  assert.deepEqual(metadata.diagnostics.map(d => d.code), Array(3).fill("invalid_app_id"));
+});
+
+test("without a notification normal monitoring opens a ready native app", async t => {
+  const { manager, app, native, opened, runtime } = await nativeFixture(t);
+  app.ready = false;
+  const session = await manager.startSession(entry, native);
+  assert.equal(session.status, "starting");
+  assert.deepEqual(runtime.starts, []);
+  app.ready = true;
+  await manager.reconcileNow();
+  assert.deepEqual(opened, [native.openUrl]);
+});
+
+test("attached shutdown timeout never force-kills a process", async t => {
+  let now = Date.now();
+  const { manager, app, native, runtime } = await nativeFixture(t, { now: () => new Date(now) });
+  app.ignoreStop = true;
+  const session = await manager.startSession(entry, native);
+  await manager.stopSession(session.id);
+  now += 9000;
+  await manager.reconcileNow();
+  assert.equal((await manager.listSessions())[0].canStop, true);
+  assert.deepEqual(runtime.stops, []);
 });

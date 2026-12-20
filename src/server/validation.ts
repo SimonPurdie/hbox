@@ -7,6 +7,15 @@ export function isRecord(
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export function isNativeDefinition(appId: unknown, url: unknown, single: boolean): boolean {
+  if (!single || typeof appId !== "string" || !/^[a-z0-9_-]+$/.test(appId) ||
+      typeof url !== "string" || !URL.canParse(url)) return false;
+  const endpoint = new URL(url);
+  return ["http:", "https:"].includes(endpoint.protocol) &&
+    ["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname) &&
+    !endpoint.username && !endpoint.password;
+}
+
 export function isUuid(value: unknown): value is string {
   return (
     typeof value === "string" &&

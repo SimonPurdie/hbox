@@ -1,6 +1,7 @@
 import type { StoredSession } from "./session-store.js";
 
 export type RuntimeInspection =
+  | { kind: "attached" }
   | { kind: "pending" }
   | { kind: "alive"; pid: number }
   | { kind: "exited"; exitCode: number | null }

@@ -126,6 +126,13 @@ export function createHttpServer(
         }
       }
 
+      const ready = /^\/api\/sessions\/([^/]+)\/ready$/.exec(url.pathname);
+      if (request.method === "POST" && ready && sessions) {
+        const accepted = await sessions.notifyReady(ready[1]!, request.headers.authorization);
+        sendJson(response, accepted ? 202 : 403, { accepted });
+        return;
+      }
+
       if (request.method === "POST") {
         if (url.pathname === "/api/restart") {
           if (!restart) {

@@ -47,6 +47,7 @@ export interface ProcessSessionDefinition {
   label: string;
   command: string[];
   stopCommand: string[] | null;
+  appId?: string;
   readyUrl: string | null;
   openUrl: string | null;
   singleInstance: boolean;

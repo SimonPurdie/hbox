@@ -6,6 +6,12 @@ Its frontend should be available only on the local machine and accessed through 
 
 If the application requires functionality that cannot be provided entirely within the browser, its backend should run as activity managed by an HBOX Session.
 
+Declare `appId` and implement the native web application protocol in HBOX's
+live integration contract. Identify the instance on GET, accept an
+instance-checked Stop on POST and notify HBOX after listening. This lets
+HBOX attach to an app started independently during development. Use a
+separate ID and port for isolated test instances.
+
 The application should provide a close button. Activating it should:
 
 1. Gracefully shuts down any backend processes.

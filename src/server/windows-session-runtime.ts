@@ -1,3 +1,4 @@
+import { launchEnvironment } from "./native-app.js";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import {
@@ -63,6 +64,7 @@ export class WindowsSessionRuntime implements SessionRuntime {
       ["supervise", path.join(stateDirectory, "config.json")],
       {
         cwd: stateDirectory,
+        env: launchEnvironment(session.id),
         detached: true,
         stdio: "ignore",
         windowsHide: true,

@@ -7,6 +7,7 @@
 - Tags and icons
 - Actions
 - Process Sessions
+- Native web applications
 - Custom SVG icons
 - Verification and registration
 
@@ -118,6 +119,7 @@ be an object. Each key is a Session definition ID.
   non-empty strings.
 - `readyUrl` is optional. When present, it must be an HTTP or HTTPS URL.
 - `openUrl` is optional. When present, it must be an HTTP or HTTPS URL.
+- `appId` selects the native web application protocol described below.
 - `singleInstance` defaults to `true`. Only the value `false` disables it.
 
 Command arrays keep the executable and each argument separate. Do not put a
@@ -152,6 +154,72 @@ boot, process start time, process group, and Session token. For Windows, a
 native Session runner owns the process tree and verifies the runner, process,
 Job Object, and Session token. An identity mismatch makes the Session
 disconnected. HBOX then disables destructive actions.
+
+## Native web applications
+
+Use a stable `appId` for a native app that HBOX can discover and control.
+Choose a distinct ID for each independently addressable profile or project.
+Use lowercase ASCII letters, digits, underscores and hyphens. A native
+Session requires `singleInstance` (true by default) and a loopback
+`readyUrl` on 127.0.0.1, localhost or [::1], without credentials.
+
+```json
+{
+  "type": "process",
+  "label": "Example",
+  "appId": "example",
+  "command": ["node", "server.js"],
+  "readyUrl": "http://127.0.0.1:43127/health",
+  "openUrl": "http://127.0.0.1:43127/"
+}
+```
+
+### Identify the application
+
+On startup use `HBOX_INSTANCE_ID` from the environment, or generate a fresh
+UUID when started independently. Keep it for this process lifetime only.
+On every GET to `readyUrl` return `HBOX-App-Id` matching the declared ID and
+`HBOX-Instance-Id` containing that UUID. Return 2xx when ready and 503
+while starting. HBOX checks the headers even when the app is still starting.
+Keep the endpoint lightweight and do not redirect it.
+
+On activation HBOX first looks for a managed Session. Otherwise it checks
+the endpoint before launching. A matching application becomes an attached
+Session without launching a command. HBOX allows 50 ms to connect and up
+to 1.5 seconds overall. An unused port or connection timeout allows launch.
+An unexpected HTTP responder blocks launch. For an HBOX launch the response
+must identify the specific instance HBOX started. Without `appId`, a process
+Session uses ordinary process supervision without discovery.
+
+### Notify HBOX after listening
+
+HBOX supplies `HBOX_READY_URL` and `HBOX_READY_TOKEN` to managed processes.
+When present, send one best-effort POST to that URL with no body, an
+`Origin` equal to the URL origin and `Authorization: Bearer <token>`.
+Do not log the token or send it to a redirect. Keep startup independent of
+delivery. A 202 response acknowledges the notification. HBOX checks the
+Session's identity and readiness before opening its configured URL.
+
+Any process Session can use this notification. The regular checks continue
+if the notification is missed, HBOX restarts, or Windows loopback is
+unreachable from WSL. Independently started apps need no notification.
+
+### Stop and restart
+
+For an attached Session HBOX verifies the current instance, then sends a
+bodyless POST to `readyUrl` with `HBOX-Action: stop`, `HBOX-App-Id` and
+`HBOX-Instance-Id`. Check both IDs against the running app and the action
+before accepting. Reject mismatches without side effects. Keep this control
+local, reject cross-origin browser requests and do not enable permissive
+CORS. IDs identify instances and are not secret credentials.
+
+Return 202 before gracefully shutting down. HBOX observes the listener
+closing and removes the Session, or starts a fresh Session for Restart.
+An identity mismatch disconnects the Session. HBOX never force-kills an
+attached process. If it remains alive after the grace period HBOX allows
+another Stop attempt. HBOX persists the attached instance ID across its
+own restarts. Processes launched by HBOX retain the normal process stop
+and restart behaviour described above.
 
 ## Custom SVG icons
 

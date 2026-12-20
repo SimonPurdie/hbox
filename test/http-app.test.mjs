@@ -107,6 +107,7 @@ test("serves opaque native launch tickets only to the protocol helper", async (t
     staticDirectory,
     () => {},
     undefined,
+    undefined,
     "test-instance",
     undefined,
     undefined,
@@ -281,6 +282,7 @@ test("protects and schedules the restart endpoint", async (t) => {
     () => {
       restartCount += 1;
     },
+    undefined,
     "test-instance",
   );
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -484,6 +486,7 @@ test("serves and controls Sessions through protected endpoints", async (t) => {
     staticDirectory,
     () => {},
     undefined,
+    undefined,
     "test-instance",
     sessions,
   );
@@ -557,6 +560,7 @@ test("serves and updates persisted preferences", async (t) => {
     service,
     staticDirectory,
     () => {},
+    undefined,
     undefined,
     "test-instance",
     undefined,

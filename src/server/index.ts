@@ -1,3 +1,4 @@
+import { HBOX_PORT as PORT } from "./native-app.js";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,6 @@ import {
 } from "./native-launch.js";
 
 const HOST = "127.0.0.1";
-const PORT = 4269;
 const INSTANCE_ID = randomUUID();
 const staticDirectory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),

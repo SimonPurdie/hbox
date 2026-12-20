@@ -11,6 +11,7 @@ import type {
 } from "./types.js";
 import {
   isCommand,
+  isNativeDefinition,
   isRecord,
 } from "./validation.js";
 
@@ -322,6 +323,15 @@ function parseSessionDefinitions(
     }
 
     const readyUrl = parseOptionalUrl(candidate.readyUrl);
+    const appId = candidate.appId;
+    if (appId !== undefined && !isNativeDefinition(appId, readyUrl, candidate.singleInstance !== false)) {
+      diagnostics.push(createDiagnostic(
+        `${definitionPath}.appId`,
+        "invalid_app_id",
+        "requires a lowercase ID (letters, digits, hyphens or underscores), singleInstance and a loopback readyUrl.",
+      ));
+      valid = false;
+    }
     const openUrl = parseOptionalUrl(candidate.openUrl);
     const stopCommand = parseOptionalCommand(candidate.stopCommand);
     if (stopCommand === undefined) {
@@ -364,6 +374,7 @@ function parseSessionDefinitions(
       label: (candidate.label as string).trim(),
       command: [...(candidate.command as string[])],
       stopCommand: stopCommand as string[] | null,
+      ...(typeof appId === "string" ? { appId } : {}),
       readyUrl: readyUrl as string | null,
       openUrl: openUrl as string | null,
       singleInstance: candidate.singleInstance !== false,
