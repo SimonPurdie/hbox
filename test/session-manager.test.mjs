@@ -558,6 +558,24 @@ test("an attached restart waits for shutdown before launching a fresh session", 
   assert.notEqual(runtime.starts[0], session.id);
 });
 
+test("a replacement instance exiting cannot complete an earlier Restart", async t => {
+  const { manager, makeManager, app, server, native, runtime } = await nativeFixture(t);
+  app.ignoreStop = true;
+  const session = await manager.startSession(entry, native);
+  await manager.restartSession(session.id);
+
+  app.instance = randomUUID();
+  await manager.reconcileNow();
+  assert.equal((await manager.listSessions())[0].status, "disconnected");
+  manager.close();
+
+  await new Promise(resolve => server.close(resolve));
+  const restored = makeManager();
+  await restored.initialize();
+  assert.deepEqual(runtime.starts, []);
+  assert.deepEqual(await restored.listSessions(), []);
+});
+
 test("Stop refuses a replacement instance", async t => {
   const { manager, app, native } = await nativeFixture(t);
   const session = await manager.startSession(entry, native);

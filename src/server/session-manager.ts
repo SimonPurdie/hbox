@@ -456,6 +456,10 @@ export class SessionManager {
   ): Promise<void> {
     if (inspection.kind === "disconnected") {
       session.status = "disconnected";
+      if (session.attachedInstance) {
+        session.stopRequestedAt = null;
+        session.restartPending = false;
+      }
       session.message = inspection.reason;
       session.openPending = false;
       return;

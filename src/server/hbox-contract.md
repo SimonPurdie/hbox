@@ -215,7 +215,8 @@ CORS. IDs identify instances and are not secret credentials.
 
 Return 202 before gracefully shutting down. HBOX observes the listener
 closing and removes the Session, or starts a fresh Session for Restart.
-An identity mismatch disconnects the Session. HBOX never force-kills an
+If HBOX cannot verify the attached instance, it disconnects the Session
+and cancels any pending Stop or Restart. HBOX never force-kills an
 attached process. If it remains alive after the grace period HBOX allows
 another Stop attempt. HBOX persists the attached instance ID across its
 own restarts. Processes launched by HBOX retain the normal process stop
