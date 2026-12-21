@@ -89,6 +89,10 @@ all tag icons. HBOX uses the fallback icon when no custom or tag icon applies.
 
 ## Actions
 
+Users can assign one action per registered Entry in the local HBOX
+`startup.json` file (see README). HBOX invokes the selected action by ID
+on server startup. Project metadata cannot opt itself into startup.
+
 Every Entry always has the built-in `folder` and `terminal` actions. Current
 custom actions can only start declared process Sessions.
 

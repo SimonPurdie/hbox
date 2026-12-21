@@ -12,6 +12,7 @@ import { rebuildAndReplaceCurrentProcess } from "./restart.js";
 import { SessionManager } from "./session-manager.js";
 import { SessionRuntimeRouter } from "./session-runtime.js";
 import { SessionStore } from "./session-store.js";
+import { runStartupActions } from "./startup.js";
 import { WindowsSessionRuntime } from "./windows-session-runtime.js";
 import { WslSessionRuntime } from "./wsl-session-runtime.js";
 import {
@@ -95,6 +96,7 @@ try {
   );
   server.listen(PORT, HOST, () => {
     console.log(`HBOX is ready at http://${HOST}:${PORT}`);
+    void runStartupActions(dataDirectory, service);
   });
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
