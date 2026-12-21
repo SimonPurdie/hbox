@@ -638,6 +638,10 @@ body.sessions-open .search-shell {
 }
 
 .session-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 0.8fr) auto;
+  column-gap: 18px;
+  align-content: start;
   height: calc(100% - 48px);
   padding: 7px 14px 12px;
   overflow-y: auto;
@@ -645,9 +649,9 @@ body.sessions-open .search-shell {
 
 .session-item {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(140px, 0.8fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 18px;
   min-height: 58px;
   padding: 8px 9px;
   border-bottom: 2px solid color-mix(in srgb, var(--interface-foreground) 5%, transparent)
@@ -752,6 +756,10 @@ body.sessions-open .search-shell {
   .entry-details-list > div {
     grid-template-columns: 1fr;
     gap: 2px;
+  }
+
+  .session-list {
+    display: block;
   }
 
   .session-item {
