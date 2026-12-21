@@ -14,7 +14,8 @@
     "start": "node dist/server/index.js",
     "startup:install": "npm run build && node scripts/windows-startup.mjs install",
     "startup:uninstall": "node scripts/windows-startup.mjs uninstall",
-    "test": "npm run build && node --test"
+    "test": "npm run build && node --test",
+    "test:picker": "npm run build && node --test manual-tests/picker.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

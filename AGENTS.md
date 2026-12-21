@@ -4,6 +4,8 @@
 
 Development commands usually run in WSL. HBOX runs on Windows. Check paths, shell commands, and executable files in both environments. Test the final start command with Windows Node.
 
+Run `npm run test:picker` with Windows Node only for changes that affect the folder picker. It opens a real dialog and takes focus, so `npm test` excludes it.
+
 # Integration contract
 
 When you add or change project integration functionality, update
