@@ -136,7 +136,7 @@ body.sessions-open .desktop {
   filter: drop-shadow(0 7px 7px rgb(10 40 75 / 20%));
 }
 
-.entry.has-default-action .folder {
+.has-default-action .folder {
   --folder-rear-color: #23cb8c;
   --folder-front-color: #00eaa0;
   --entry-icon-color: #00b278;
@@ -776,4 +776,109 @@ body.sessions-open .search-shell {
     scroll-behavior: auto !important;
     transition: none !important;
   }
+}
+
+#startup-dialog {
+  width: min(440px, calc(100vw - 24px));
+}
+
+#startup-dialog .entry-details-header {
+  gap: 10px;
+  min-height: 54px;
+  padding-block: 10px;
+  flex-shrink: 0;
+}
+
+#startup-title {
+  flex: 1;
+}
+
+#startup-dialog button {
+  cursor: pointer;
+}
+
+#startup-dialog .close-details {
+  margin: 0;
+  font-size: 20px;
+}
+
+#startup-rows {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+
+#startup-rows p {
+  margin: 24px 0;
+  text-align: center;
+  opacity: 0.8;
+}
+
+.startup-row, #startup-add {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 8px;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  justify-content: space-between;
+}
+
+.startup-row + .startup-row {
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+button.startup-row:hover, #startup-add:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.startup-row .folder {
+  flex: none;
+  align-self: center;
+  zoom: 0.5;
+}
+
+.startup-label {
+  flex: 1;
+  font-weight: 550;
+}
+
+.startup-label small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+#startup-rows input {
+  width: 100%;
+  margin: 5px 0;
+  padding: 9px 12px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  color: inherit;
+}
+
+#startup-footer {
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  padding: 8px 12px;
+}
+
+#startup-add {
+  width: auto;
+  padding-inline: 12px;
+}
+
+#startup-add img {
+  width: 16px;
+  filter: var(--interface-icon-filter);
 }

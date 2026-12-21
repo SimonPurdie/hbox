@@ -5,6 +5,7 @@ import { interfaceThemeFor } from "./model.js";
 export class PreferencesView {
   readonly button = requiredElement<HTMLButtonElement>("open-config");
   readonly menu = requiredElement<HTMLElement>("config-menu");
+  readonly startupButton = requiredElement<HTMLButtonElement>("open-startup");
   private readonly restartButton =
     requiredElement<HTMLButtonElement>("restart-server");
   private readonly shutdownButton =
@@ -57,7 +58,7 @@ export class PreferencesView {
     this.menu.hidden = !shouldOpen;
     this.button.setAttribute("aria-expanded", String(shouldOpen));
     if (shouldOpen) {
-      this.restartButton.focus();
+      this.startupButton.focus();
     }
   }
 

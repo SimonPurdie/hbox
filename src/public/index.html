@@ -44,6 +44,7 @@
     </div>
 
     <div id="config-menu" class="context-menu config-menu" role="menu" hidden>
+      <button id="open-startup" type="button" role="menuitem" aria-haspopup="dialog">Startup…</button>
       <button id="restart-server" type="button" role="menuitem">Restart</button>
       <button id="shutdown-server" type="button" role="menuitem">Shutdown</button>
       <label class="config-color">
@@ -114,6 +115,21 @@
         <footer class="entry-details-footer">
           <button id="change-location" type="button">Change Location</button>
           <button id="remove-entry" class="remove-entry" type="button">Remove Entry</button>
+        </footer>
+      </section>
+    </dialog>
+    <dialog id="startup-dialog" class="entry-details-dialog" aria-labelledby="startup-title">
+      <section class="entry-details-panel">
+        <header class="entry-details-header">
+          <button id="startup-back" class="close-details" type="button" aria-label="Back" hidden>‹</button>
+          <h2 id="startup-title">Startup</h2>
+          <button id="startup-close" class="close-details" type="button" aria-label="Close">
+            <img src="/assets/icons/close.svg" alt="">
+          </button>
+        </header>
+        <div id="startup-rows"></div>
+        <footer id="startup-footer">
+          <button id="startup-add" type="button"><img src="/assets/icons/add.svg" alt="">Add action</button>
         </footer>
       </section>
     </dialog>

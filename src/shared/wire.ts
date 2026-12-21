@@ -11,6 +11,7 @@ export const TAG_ICON_PRIORITY = [
 export type TagIcon = (typeof TAG_ICON_PRIORITY)[number];
 export type BuiltInActionName = "folder" | "terminal";
 export type ActionName = string;
+export type StartupActions = Record<string, ActionName[]>;
 export type MetadataStatus =
   | "loaded"
   | "not_found"

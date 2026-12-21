@@ -1,3 +1,4 @@
+import type { StartupActions } from "../shared/wire.js";
 import type {
   ActionName,
   ClientEntry,
@@ -16,6 +17,15 @@ export type SessionAction =
   | "forget";
 
 export class ApiClient {
+  startup(): Promise<StartupActions> {
+    return getJson("/api/startup", "Startup", { cache: "no-store" });
+  }
+
+  setStartupAction(entryId: string, action: string, enabled: boolean): Promise<StartupActions> {
+    return getJson("/api/startup", "Startup update",
+      jsonRequest(enabled ? "PUT" : "DELETE", { entryId, action }));
+  }
+
   async preferences(): Promise<PreferencesDto> {
     return await getJson("/api/preferences", "Preference", {
       cache: "no-store",

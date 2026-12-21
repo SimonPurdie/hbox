@@ -33,6 +33,8 @@ import {
   SessionNotFoundError,
 } from "./session-manager.js";
 
+import { isRecord, isUuid } from "./validation.js";
+
 const ACTION_PATTERN = /^\/api\/entries\/([^/]+)\/actions\/([^/]+)$/;
 const ICON_PATTERN = /^\/api\/entries\/([^/]+)\/icon$/;
 const PIN_PATTERN = /^\/api\/entries\/([^/]+)\/pin$/;
@@ -124,6 +126,28 @@ export function createHttpServer(
       ) {
         if (!hasAllowedOrigin(request)) {
           sendJson(response, 403, { error: "invalid_origin" });
+          return;
+        }
+      }
+
+      if (url.pathname === "/api/startup") {
+        if (request.method === "GET") {
+          sendJson(response, 200, await service.startup.load());
+          return;
+        }
+        if (request.method === "PUT" || request.method === "DELETE") {
+          const body = await readJsonBody(request).catch((error) => {
+            if (error instanceof InvalidRequestError) return null;
+            throw error;
+          });
+          if (!isRecord(body) || !isUuid(body.entryId) ||
+              typeof body.action !== "string" || !body.action.trim()) {
+            sendJson(response, 400, { error: "invalid_startup_action" });
+            return;
+          }
+          sendJson(response, 200, await service.setStartupAction(
+            body.entryId, body.action, request.method === "PUT",
+          ));
           return;
         }
       }

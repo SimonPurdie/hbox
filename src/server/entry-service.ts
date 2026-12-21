@@ -13,6 +13,7 @@ import {
   parseSelectedPath,
 } from "./paths.js";
 import { Registry } from "./registry.js";
+import { StartupStore } from "./startup.js";
 import {
   ENTRY_ICON_COLOR,
   ICON_NORMALIZER_VERSION,
@@ -83,6 +84,7 @@ export interface EntryServiceOptions {
 }
 
 export class EntryService {
+  readonly startup: StartupStore;
   private readonly relocating = new Set<string>();
   private readonly pendingActions = new Map<string, number>();
   private readonly refreshConcurrency: number;
@@ -96,6 +98,7 @@ export class EntryService {
     options: EntryServiceOptions = {},
   ) {
     this.refreshConcurrency = options.refreshConcurrency ?? 8;
+    this.startup = new StartupStore(registry.dataDirectory);
     if (
       !Number.isSafeInteger(this.refreshConcurrency) ||
       this.refreshConcurrency < 1
@@ -276,6 +279,17 @@ export class EntryService {
     };
   }
 
+  async setStartupAction(entryId: string, action: ActionName, enabled: boolean) {
+    if (enabled) {
+      const entry = await this.getEntryDetails(entryId);
+      if (!entry.available) throw new EntryUnavailableError(entryId);
+      if (!isBuiltInAction(action) && !entry.actions.some((item) => item.id === action)) {
+        throw new ActionNotFoundError(action);
+      }
+    }
+    return this.startup.update(entryId, action, enabled);
+  }
+
   async performAction(entryId: string, action: ActionName): Promise<void> {
     if (this.relocating.has(entryId)) {
       throw new LocationConflictError("Entry location is changing.");
@@ -420,6 +434,11 @@ export class EntryService {
         (candidate) => candidate !== entryId,
       );
     });
+    try {
+      await this.startup.update(entryId, null, false);
+    } catch (error) {
+      this.warn(`Could not clear startup actions for ${entryId}: ${errorMessage(error)}`);
+    }
     try {
       await this.registry.removeCachedIcon(entryId);
     } catch (error) {

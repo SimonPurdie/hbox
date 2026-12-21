@@ -3,6 +3,7 @@ import { EntriesView } from "./entries-view.js";
 import { EntryDetailsView } from "./entry-details.js";
 import { PreferencesView } from "./preferences-view.js";
 import { SessionsView } from "./sessions-view.js";
+import { StartupView } from "./startup-view.js";
 
 const api = new ApiClient();
 let entries!: EntriesView;
@@ -19,6 +20,12 @@ const details = new EntryDetailsView(
 );
 preferences = new PreferencesView(api, () => {
   entries.closeContextMenu();
+});
+const startup = new StartupView(api);
+preferences.startupButton.addEventListener("click", () => {
+  preferences.close();
+  preferences.button.focus();
+  void startup.open(entries.registeredEntries);
 });
 entries = new EntriesView(
   api,
@@ -42,6 +49,7 @@ document.addEventListener("pointerdown", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (startup.dialog.open) return;
   if (event.key === "Escape") {
     if (details.isOpen) {
       return;

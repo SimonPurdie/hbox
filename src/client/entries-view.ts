@@ -90,6 +90,10 @@ export class EntriesView {
     return !this.contextMenu.hidden;
   }
 
+  get registeredEntries(): readonly ClientEntry[] {
+    return this.entries;
+  }
+
   async load(): Promise<void> {
     try {
       this.entries = await this.api.entries();
@@ -195,16 +199,11 @@ export class EntriesView {
       element.setAttribute("aria-disabled", "true");
     }
 
-    const folder = document.createElement("span");
-    folder.className = "folder";
-    folder.append(createFolderShape());
-    folder.append(createEntryIcon(entry));
-
     const label = document.createElement("span");
     label.className = "entry-label";
     label.textContent = entry.name;
 
-    element.append(folder, label);
+    element.append(createFolder(entry), label);
     element.addEventListener("click", () => {
       if (!entry.available) {
         return;
@@ -367,6 +366,13 @@ export class EntriesView {
       console.error(error);
     }
   }
+}
+
+export function createFolder(entry: ClientEntry): HTMLElement {
+  const folder = document.createElement("span");
+  folder.className = "folder";
+  folder.append(createFolderShape(), createEntryIcon(entry));
+  return folder;
 }
 
 function createFolderShape(): SVGSVGElement {

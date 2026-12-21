@@ -672,3 +672,45 @@ test("serves and updates persisted preferences", async (t) => {
     error: "invalid_preferences",
   });
 });
+
+test("startup edits preserve legacy actions, reject duplicates and never launch on save", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "hbox-startup-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const project = path.join(root, "project");
+  await mkdir(path.join(project, ".hbox"), { recursive: true });
+  await writeFile(path.join(project, ".hbox", "entry.json"), JSON.stringify({
+    name: "Example",
+    actions: { start: { label: "Start", starts: "app" } },
+    sessions: { app: { type: "process", label: "Example", command: ["node", "app.js"] } },
+  }));
+  const launches = [];
+  const service = new EntryService(new Registry(root), {}, {
+    launch: (action) => launches.push(action),
+  });
+  const { entry } = await service.registerLocation(project);
+  const id = entry.id;
+  await writeFile(path.join(root, "startup.json"), JSON.stringify({ [id]: "start" }));
+  const server = createHttpServer(service, root);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const url = origin + "/api/startup";
+  const edit = (action, method = "PUT") => fetch(url, {
+    method, headers: { origin }, body: JSON.stringify({ entryId: id, action }),
+  });
+  const load = async () => (await fetch(url)).json();
+  assert.deepEqual(await load(), { [id]: ["start"] });
+  assert.equal((await fetch(url, { method: "PUT" })).status, 403);
+  assert.equal((await edit(null)).status, 400);
+  assert.equal((await edit("unknown")).status, 404);
+  assert.equal((await edit("start")).status, 200);
+  await Promise.all([edit("folder"), edit("terminal"), edit("folder")]);
+  const saved = await load();
+  assert.deepEqual(saved[id].sort(), ["folder", "start", "terminal"]);
+  assert.deepEqual(launches, []);
+  await rename(project, path.join(root, "moved"));
+  assert.equal((await edit("folder", "DELETE")).status, 200);
+  assert.deepEqual((await load())[id].sort(), ["start", "terminal"]);
+  await service.removeEntry(id);
+  assert.deepEqual(await load(), {});
+});
