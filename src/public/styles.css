@@ -670,13 +670,13 @@ body.sessions-open .search-shell {
   white-space: nowrap;
 }
 
-.session-entry {
+.session-name {
   font-size: 13px;
   font-weight: 520;
   line-height: 18px;
 }
 
-.session-name,
+.session-entry,
 .session-message,
 .session-age {
   color: color-mix(in srgb, var(--interface-foreground) 58%, transparent);

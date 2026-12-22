@@ -94,7 +94,7 @@ export class SessionsView {
     const entry = document.createElement("div");
     entry.className = "session-entry";
     entry.textContent = session.entryName;
-    identity.append(entry, name);
+    identity.append(name, entry);
 
     const state = document.createElement("div");
     state.className = "session-state";
